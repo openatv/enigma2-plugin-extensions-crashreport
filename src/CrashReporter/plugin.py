@@ -9,8 +9,8 @@ from Components.Label import Label
 from Components.MenuList import MenuList
 from Components.QRCode import QRCode
 from Components.ScrollLabel import ScrollLabel
-from Components.Sources.StaticText import StaticText
 from Components.SystemInfo import BoxInfo, getBoxDisplayName
+from Components.Sources.StaticText import StaticText
 from Plugins.Plugin import PluginDescriptor
 from Screens.ChoiceBox import ChoiceBox
 from Screens.MessageBox import MessageBox
@@ -100,6 +100,8 @@ class QrCodeScreen(Screen):
 
 
 class CrashReporter(Screen):
+	uiClosed = True  # Screen.doClose() clears the instance attributes while background jobs may still be running.
+
 	skin = """
 	<screen name="CrashReporter" title="OpenATV Crash Reporter" position="center,center" size="1000,460" resolution="1280,720">
 		<widget name="logs" position="10,10" size="e-20,e-180" enableWrapAround="1" font="Regular;25" itemHeight="35" scrollbarMode="showOnDemand" verticalAlignment="center" />
@@ -166,8 +168,8 @@ class CrashReporter(Screen):
 
 	def scanForLogs(self, *args):  # Also the callback of Setup and deleteCrashLog, they pass a result.
 		def scanForLogsCallback(result):
-			self.deferRunning = False
 			if not self.uiClosed:
+				self.deferRunning = False
 				self.crashLogs, self.debugLogs = result
 				self["logs"].setList([f"{strftime('%d.%m.%Y %H:%M', localtime(x['mtime']))}  ·  {x['size'] // 1024} KiB  ·  {x['name']}" for x in self.crashLogs])
 				for action in ("ok", "yellow", "blue"):
@@ -186,8 +188,8 @@ class CrashReporter(Screen):
 			deferToThread(reportClient.scanLogs, reportClient.logDirectories(config.crash.debug_path.value)).addCallbacks(scanForLogsCallback, self.failedCallback)
 
 	def failedCallback(self, failure):
-		self.deferRunning = False
 		if not self.uiClosed:
+			self.deferRunning = False
 			self["description"].setText(reportHelper.errorText(failure.value))
 
 	def keySend(self):
@@ -205,8 +207,8 @@ class CrashReporter(Screen):
 				deferToThread(reportClient.uploadReport, receiverInfo, selectedLogs, diagnostics, sanitizeText, "plugin").addCallbacks(uploadCallback, self.failedCallback)
 
 		def uploadCallback(result):
-			self.deferRunning = False
 			if not self.uiClosed:
+				self.deferRunning = False
 				text = _("Tracking: %s\n%s\nSign in and complete the report within 48 hours.") % (result["tracking"], result["complete_url"])
 				if result.get("save_warning"):
 					text = f"{text}\n{_(result['save_warning'])}"
@@ -243,7 +245,7 @@ class CrashReporter(Screen):
 
 	def keyDeleteLog(self):
 		def keyDeleteLogCallback(answer):
-			if answer and not self.deferRunning and not self.uiClosed:
+			if answer and not self.uiClosed and not self.deferRunning:
 				self.deferRunning = True
 				self["description"].setText(_("Deleting the selected local crash log..."))
 				deferToThread(reportClient.deleteCrashLog, crashLog, reportClient.logDirectories(config.crash.debug_path.value)).addCallbacks(self.scanForLogs, self.failedCallback)
